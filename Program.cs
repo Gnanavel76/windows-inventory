@@ -29,47 +29,47 @@ foreach (var drive in drives)
         Console.WriteLine($"Free Space: {drive.AvailableFreeSpace:N0} bytes");
         Console.WriteLine("Scanning...");
 
-        var directories = new Stack<string>();
-        directories.Push(drive.RootDirectory.FullName);
+        // var directories = new Stack<string>();
+        // directories.Push(drive.RootDirectory.FullName);
 
-        while (directories.Count > 0)
-        {
-            var currentDirectory = directories.Pop();
+        // while (directories.Count > 0)
+        // {
+        //     var currentDirectory = directories.Pop();
 
-            try
-            {
-                foreach (var entry in Directory.EnumerateFileSystemEntries(currentDirectory))
-                {
-                    try
-                    {
-                        var attributes = File.GetAttributes(entry);
+        //     try
+        //     {
+        //         foreach (var entry in Directory.EnumerateFileSystemEntries(currentDirectory))
+        //         {
+        //             try
+        //             {
+        //                 var attributes = File.GetAttributes(entry);
 
-                        if ((attributes & FileAttributes.Directory) != 0)
-                        {
-                            Console.WriteLine($"[DIR]  {entry}");
+        //                 if ((attributes & FileAttributes.Directory) != 0)
+        //                 {
+        //                     Console.WriteLine($"[DIR]  {entry}");
 
-                            // Avoid junctions and symbolic-link loops.
-                            if ((attributes & FileAttributes.ReparsePoint) == 0)
-                            {
-                                directories.Push(entry);
-                            }
-                        }
-                        else
-                        {
-                            Console.WriteLine($"[FILE] {entry}");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"[ENTRY ERROR] {entry}: {ex.Message}");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DIRECTORY ERROR] {currentDirectory}: {ex.Message}");
-            }
-        }
+        //                     // Avoid junctions and symbolic-link loops.
+        //                     if ((attributes & FileAttributes.ReparsePoint) == 0)
+        //                     {
+        //                         directories.Push(entry);
+        //                     }
+        //                 }
+        //                 else
+        //                 {
+        //                     Console.WriteLine($"[FILE] {entry}");
+        //                 }
+        //             }
+        //             catch (Exception ex)
+        //             {
+        //                 Console.WriteLine($"[ENTRY ERROR] {entry}: {ex.Message}");
+        //             }
+        //         }
+        //     }
+        //     catch (Exception ex)
+        //     {
+        //         Console.WriteLine($"[DIRECTORY ERROR] {currentDirectory}: {ex.Message}");
+        //     }
+        // }
     }
     catch (Exception ex)
     {
