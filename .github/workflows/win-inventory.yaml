@@ -24,7 +24,7 @@ jobs:
 
       - name: Download 7-Zip Installer
         run: |
-          $url = "https://github.com"
+          $url = "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe"
           Invoke-WebRequest -Uri $url -OutFile "$PWD\7zip-installer.exe"
 
       - name: Run Installer Inside Sandboxie and Export RegHive
