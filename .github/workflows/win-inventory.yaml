@@ -1,34 +1,89 @@
-name: Windows Inventory
+name: Installer Registry Audit (Sandboxie-Plus)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/registry-audit.yml'
+      - 'scripts/**'
 
 jobs:
-  inventory:
+  audit-registry:
     runs-on: windows-latest
-    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
+      - name: Install Sandboxie-Plus
+        run: |
+          choco install sandboxie-plus -y --no-progress
+          # Wait briefly for the Sandboxie driver (SbieDrv) and service (SbieSvc) to start
+          Start-Sleep -Seconds 5
+          sc.exe query SbieSvc
 
-      - name: Restore dependencies
-        run: dotnet restore
+      - name: Download 7-Zip Installer
+        run: |
+          $url = "https://github.com"
+          Invoke-WebRequest -Uri $url -OutFile "$PWD\7zip-installer.exe"
 
-      - name: Scan Windows drives and registry
+      - name: Run Installer Inside Sandboxie and Export RegHive
         shell: pwsh
         run: |
-          dotnet run --configuration Release 2>&1 | Tee-Object -FilePath inventory.txt
+          $ErrorActionPreference = "Stop"
+          $sbieDir = "C:\Program Files\Sandboxie-Plus"
+          $startExe = "$sbieDir\Start.exe"
+          $boxName = "AuditBox"
 
+          # 1. Run the silent installer inside the sandbox and wait for all child processes to finish
+          Write-Host "Running installer inside Sandboxie ($boxName)..."
+          & $startExe /box:$boxName /wait /silent "$PWD\7zip-installer.exe" /S
 
-      - name: Upload Registry Report
+          # Give Sandboxie 2 seconds to flush its virtual RegHive to disk
+          Start-Sleep -Seconds 2
+
+          # 2. Locate the generated RegHive file (usually C:\Sandbox\<User>\AuditBox\RegHive)
+          $regHive = Get-ChildItem -Path "C:\Sandbox" -Filter "RegHive" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $regHive) {
+              throw "RegHive was not found in C:\Sandbox. Check if the installer wrote any registry keys."
+          }
+          Write-Host "Found virtualized RegHive at: $($regHive.FullName)"
+
+          # 3. Terminate any lingering sandboxed processes so RegHive is unlocked
+          & $startExe /box:$boxName /terminate
+          Start-Sleep -Seconds 1
+
+          # 4. Mount the virtual RegHive under HKLM\TempAudit and export it to a .reg file
+          $outputDir = "$PWD\registry-inventory"
+          New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+          $rawExport = "$outputDir\raw-sandbox-hive.reg"
+          $cleanReport = "$outputDir\exact-changes.txt"
+
+          reg.exe load HKLM\TempAudit "$($regHive.FullName)"
+          try {
+              reg.exe export HKLM\TempAudit "$rawExport" /y
+          }
+          finally {
+              # Always unload the hive cleanly
+              [gc]::Collect()
+              reg.exe unload HKLM\TempAudit
+          }
+
+          # 5. Normalize Sandboxie's internal hive paths into standard HKLM / HKCU paths
+          $content = Get-Content -Path $rawExport -Raw -Encoding Unicode
+          $normalized = $content `
+              -replace 'HKEY_LOCAL_MACHINE\\TempAudit\\MACHINE\\', 'HKEY_LOCAL_MACHINE\' `
+              -replace 'HKEY_LOCAL_MACHINE\\TempAudit\\USER\\CURRENT\\', 'HKEY_CURRENT_USER\' `
+              -replace 'HKEY_LOCAL_MACHINE\\TempAudit\\USER\\[^\\]+\\', 'HKEY_CURRENT_USER\'
+
+          Set-Content -Path $cleanReport -Value $normalized -Encoding UTF8
+
+          Write-Host "`n================ EXACT REGISTRY CHANGES ================"
+          Get-Content -Path $cleanReport
+
+      - name: Upload Exact Registry Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: registry-changes
-          path: registry-inventory/etw-changes.txt
+          name: sandboxie-registry-report
+          path: registry-inventory/exact-changes.txt
