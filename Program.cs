@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 
 var diffPath = Path.Combine(Environment.CurrentDirectory, "registry-inventory", "etw-changes.txt");
+Directory.CreateDirectory(Path.GetDirectoryName(diffPath)!);
 
 
 const string installerUrl = "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe";
