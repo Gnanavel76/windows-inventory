@@ -6,15 +6,29 @@ using System.Text;
 
 const string installerUrl = "https://github.com";
 const string installerPath = "7zip-installer.exe";
-var diffPath = Path.Combine(Environment.CurrentDirectory, "registry-inventory", "etw-changes.txt");
-Directory.CreateDirectory(Path.GetDirectoryName(diffPath)!);
 
 Console.WriteLine("Downloading 7-Zip...");
 using (var http = new HttpClient())
 {
-    var bytes = await http.GetByteArrayAsync(installerUrl);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("RegistryMonitor/1.0");
+    using var response = await http.GetAsync(installerUrl);
+    response.EnsureSuccessStatusCode();
+
+    var bytes = await response.Content.ReadAsByteArrayAsync();
+
+    // Verify it is a valid Windows PE executable ("MZ" header)
+    if (bytes.Length < 2 || bytes[0] != 0x4D || bytes[1] != 0x5A)
+    {
+        throw new InvalidOperationException(
+            $"Downloaded file is not a valid Windows executable (received {bytes.Length} bytes)."
+        );
+    }
+
     await File.WriteAllBytesAsync(installerPath, bytes);
 }
+
+var diffPath = Path.Combine(Environment.CurrentDirectory, "registry-inventory", "etw-changes.txt");
+Directory.CreateDirectory(Path.GetDirectoryName(diffPath)!);
 
 var trackedPids = new ConcurrentDictionary<int, byte>();
 var events = new ConcurrentBag<string>();
