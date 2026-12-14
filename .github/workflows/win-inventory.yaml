@@ -24,3 +24,11 @@ jobs:
         shell: pwsh
         run: |
           dotnet run --configuration Release 2>&1 | Tee-Object -FilePath inventory.txt
+
+      - name: Upload registry changes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registry-changes
+          path: registry-inventory/changes.txt
+          if-no-files-found: warn
