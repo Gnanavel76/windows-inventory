@@ -6,8 +6,10 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
-const string installerUrl =
-    "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe";
+var diffPath = Path.Combine(Environment.CurrentDirectory, "registry-inventory", "etw-changes.txt");
+
+
+const string installerUrl = "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe";
 const string installerPath = "7zip-installer.exe";
 
 Console.WriteLine($"Downloading {installerUrl}...");
