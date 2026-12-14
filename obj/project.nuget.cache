@@ -1,8 +1,14 @@
 {
   "version": 2,
-  "dgSpecHash": "1AJASFSy0XM=",
+  "dgSpecHash": "EfztWKZg0xs=",
   "success": true,
   "projectFilePath": "C:\\Users\\Admin\\Desktop\\WindowsInventory\\WindowsInventory.csproj",
-  "expectedPackageFiles": [],
+  "expectedPackageFiles": [
+    "C:\\Users\\Admin\\.nuget\\packages\\microsoft.diagnostics.netcore.client\\0.2.661903\\microsoft.diagnostics.netcore.client.0.2.661903.nupkg.sha512",
+    "C:\\Users\\Admin\\.nuget\\packages\\microsoft.diagnostics.tracing.traceevent\\4.0.2\\microsoft.diagnostics.tracing.traceevent.4.0.2.nupkg.sha512",
+    "C:\\Users\\Admin\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\8.0.2\\microsoft.extensions.dependencyinjection.abstractions.8.0.2.nupkg.sha512",
+    "C:\\Users\\Admin\\.nuget\\packages\\microsoft.extensions.logging.abstractions\\8.0.3\\microsoft.extensions.logging.abstractions.8.0.3.nupkg.sha512",
+    "C:\\Users\\Admin\\.nuget\\packages\\system.reflection.typeextensions\\4.7.0\\system.reflection.typeextensions.4.7.0.nupkg.sha512"
+  ],
   "logs": []
 }
