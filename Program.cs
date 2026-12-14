@@ -6,21 +6,20 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
-const string latestReleaseApi = "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe";
+const string installerUrl =
+    "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe";
 const string installerPath = "7zip-installer.exe";
-var diffPath = Path.Combine(Environment.CurrentDirectory, "registry-inventory", "etw-changes.txt");
-Directory.CreateDirectory(Path.GetDirectoryName(diffPath)!);
 
-// 1. Download latest 7-Zip x64 installer
+Console.WriteLine($"Downloading {installerUrl}...");
 using var http = new HttpClient();
 http.DefaultRequestHeaders.UserAgent.ParseAdd("RegistryMonitor/1.0");
-using var doc = JsonDocument.Parse(await http.GetStringAsync(latestReleaseApi));
-var installerUrl = doc.RootElement.GetProperty("assets").EnumerateArray()
-    .First(a => (a.GetProperty("name").GetString() ?? "").EndsWith("-x64.exe", StringComparison.OrdinalIgnoreCase))
-    .GetProperty("browser_download_url").GetString()!;
 
 var bytes = await http.GetByteArrayAsync(installerUrl);
+if (bytes.Length < 2 || bytes[0] != 0x4D || bytes[1] != 0x5A)
+    throw new InvalidOperationException($"Not a valid PE executable ({bytes.Length} bytes).");
+
 await File.WriteAllBytesAsync(installerPath, bytes);
+try { File.Delete($"{installerPath}:Zone.Identifier"); } catch { }
 
 // 2. Setup ETW tracking structures
 var trackedPids = new ConcurrentDictionary<int, byte>();
