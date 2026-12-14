@@ -23,9 +23,16 @@ jobs:
           sc.exe query SbieSvc
 
       - name: Download 7-Zip Installer
+        shell: pwsh
         run: |
-          $url = "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe"
+          $url = "https://github.com"
           Invoke-WebRequest -Uri $url -OutFile "$PWD\7zip-installer.exe"
+
+          # Verify it is a real Windows .exe ("MZ" header)
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD\7zip-installer.exe")
+          if ($bytes.Length -lt 100000 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+              throw "Invalid executable downloaded ($($bytes.Length) bytes)."
+          }
 
       - name: Run Installer Inside Sandboxie and Export RegHive
         shell: pwsh
@@ -35,25 +42,34 @@ jobs:
           $startExe = "$sbieDir\Start.exe"
           $boxName = "AuditBox"
 
-          # 1. Run the silent installer inside the sandbox and wait for all child processes to finish
+          # 1. Pre-define AuditBox in Sandboxie.ini and reload config so no GUI wizard pops up
+          Add-Content -Path "C:\Windows\Sandboxie.ini" -Value "`r`n[$boxName]`r`nEnabled=y`r`nAutoRecover=n`r`nBlockNetworkFiles=y`r`n"
+          & "$sbieDir\SbieIni.exe" reload
+
+          # 2. Run the silent installer with /nosbiectrl and a 60-second safety timeout
           Write-Host "Running installer inside Sandboxie ($boxName)..."
-          & $startExe /box:$boxName /wait /silent "$PWD\7zip-installer.exe" /S
+          $proc = Start-Process -FilePath $startExe `
+              -ArgumentList "/box:$boxName /nosbiectrl /silent `"$PWD\7zip-installer.exe`" /S" `
+              -PassThru
 
-          # Give Sandboxie 2 seconds to flush its virtual RegHive to disk
-          Start-Sleep -Seconds 2
+          if (-not $proc.WaitForExit(60000)) {
+              $proc.Kill()
+              throw "Timed out after 60 seconds waiting for installer inside Sandboxie."
+          }
 
-          # 2. Locate the generated RegHive file (usually C:\Sandbox\<User>\AuditBox\RegHive)
+          # Wait briefly for child processes inside AuditBox to finish and flush RegHive
+          Start-Sleep -Seconds 3
+          & $startExe /box:$boxName /nosbiectrl /terminate
+          Start-Sleep -Seconds 1
+
+          # 3. Locate the generated RegHive file
           $regHive = Get-ChildItem -Path "C:\Sandbox" -Filter "RegHive" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $regHive) {
-              throw "RegHive was not found in C:\Sandbox. Check if the installer wrote any registry keys."
+              throw "RegHive was not found in C:\Sandbox."
           }
           Write-Host "Found virtualized RegHive at: $($regHive.FullName)"
 
-          # 3. Terminate any lingering sandboxed processes so RegHive is unlocked
-          & $startExe /box:$boxName /terminate
-          Start-Sleep -Seconds 1
-
-          # 4. Mount the virtual RegHive under HKLM\TempAudit and export it to a .reg file
+          # 4. Mount, export, and unload
           $outputDir = "$PWD\registry-inventory"
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           $rawExport = "$outputDir\raw-sandbox-hive.reg"
@@ -64,12 +80,10 @@ jobs:
               reg.exe export HKLM\TempAudit "$rawExport" /y
           }
           finally {
-              # Always unload the hive cleanly
               [gc]::Collect()
               reg.exe unload HKLM\TempAudit
           }
 
-          # 5. Normalize Sandboxie's internal hive paths into standard HKLM / HKCU paths
           $content = Get-Content -Path $rawExport -Raw -Encoding Unicode
           $normalized = $content `
               -replace 'HKEY_LOCAL_MACHINE\\TempAudit\\MACHINE\\', 'HKEY_LOCAL_MACHINE\' `
@@ -80,7 +94,7 @@ jobs:
 
           Write-Host "`n================ EXACT REGISTRY CHANGES ================"
           Get-Content -Path $cleanReport
-
+          
       - name: Upload Exact Registry Report
         if: always()
         uses: actions/upload-artifact@v4
