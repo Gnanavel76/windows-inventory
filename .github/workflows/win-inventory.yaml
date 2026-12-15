@@ -55,6 +55,22 @@ jobs:
           $changes | Export-Csv registry-changes.csv -NoTypeInformation
           $changes | Where-Object Path -like '*\Uninstall\*' | Format-List Path, Detail
 
+      - name: Print app version info
+        shell: pwsh
+        run: |
+          $paths = "$env:ProgramFiles\cursor\Cursor.exe",
+                   "$env:LOCALAPPDATA\Programs\cursor\Cursor.exe"
+          $found = $paths | Where-Object { Test-Path $_ }
+
+          if (-not $found) { throw "Cursor.exe not found in: $($paths -join ', ')" }
+
+          foreach ($exe in $found) {
+            Write-Host "File: $exe"
+            (Get-Item $exe).VersionInfo |
+              Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion |
+              Out-String | Write-Host
+          }
+
       - name: Upload results
         uses: actions/upload-artifact@v4
         with:
