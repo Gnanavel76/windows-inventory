@@ -82,6 +82,33 @@ jobs:
           .\pstools\PsExec64.exe -accepteula -nobanner -s powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PWD\trace.ps1" -Dir "$PWD"
           if ($LASTEXITCODE -ne 0) { throw "SYSTEM script failed with exit code $LASTEXITCODE" }
 
+      - name: Print app version and signature
+        if: always()
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                  'Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $apps = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'Cursor*' -or $_.DisplayName -like 'Grok Build*' })
+
+          if (-not $apps) { throw 'No Cursor or Grok Build entry found. Did the install succeed?' }
+
+          foreach ($app in $apps) {
+            Write-Host "App: $($app.DisplayName) | Location: $($app.InstallLocation)"
+            $exes = Get-ChildItem -LiteralPath $app.InstallLocation -Filter *.exe |
+              Where-Object Name -notlike 'unins*'
+            foreach ($exe in $exes) {
+              Write-Host "File: $($exe.FullName)"
+              $exe.VersionInfo |
+                Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion |
+                Out-String | Write-Host
+              Get-AuthenticodeSignature -LiteralPath $exe.FullName |
+                Format-List Status, StatusMessage, SignerCertificate |
+                Out-String -Width 200 | Write-Host
+            }
+          }
+
       - name: Upload results
         uses: actions/upload-artifact@v4
         with:
