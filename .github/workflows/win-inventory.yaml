@@ -55,7 +55,7 @@ jobs:
           $changes | Export-Csv registry-changes.csv -NoTypeInformation
           $changes | Where-Object Path -like '*\Uninstall\*' | Format-List Path, Detail
 
-      - name: Print app version info
+      - name: Print app version and signature
         shell: pwsh
         run: |
           $paths = "$env:ProgramFiles\cursor\Cursor.exe",
@@ -69,6 +69,10 @@ jobs:
             (Get-Item $exe).VersionInfo |
               Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion |
               Out-String | Write-Host
+
+            Get-AuthenticodeSignature $exe |
+              Format-List Status, StatusMessage, SignerCertificate |
+              Out-String -Width 200 | Write-Host
           }
 
       - name: Upload results
