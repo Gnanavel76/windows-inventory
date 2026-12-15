@@ -1,18 +1,21 @@
-name: 7-Zip Registry Trace
+name: Grok Build Registry Trace
 
 on:
   workflow_dispatch:
+    inputs:
+      installer_url:
+        description: Direct URL of the 3.32.24 system installer
+        required: true
 
 jobs:
   registry-trace:
     runs-on: windows-latest
     steps:
-      - name: Download 7-Zip
+      - name: Download installer
         shell: pwsh
-        run: |
-          Invoke-WebRequest https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe -OutFile 7z2606-x64.exe
-          $expected = '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec'
-          if ((Get-FileHash 7z2606-x64.exe -Algorithm SHA256).Hash -ne $expected) { throw 'Hash mismatch' }
+        env:
+          INSTALLER_URL: ${{ inputs.installer_url }}
+        run: Invoke-WebRequest $env:INSTALLER_URL -OutFile setup.exe
 
       - name: Install and trace registry
         shell: pwsh
@@ -25,7 +28,8 @@ jobs:
           Start-Process $pm "/accepteula /quiet /minimized /backingfile $t\trace.pml"
           Start-Process $pm "/accepteula /waitforidle" -Wait
 
-          $p = Start-Process ".\7z2606-x64.exe" "/S" -PassThru
+          $p = Start-Process .\setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=!runcode' -PassThru
+          $null = $p.Handle
           $p.WaitForExit()
 
           Start-Process $pm "/accepteula /terminate" -Wait
@@ -49,7 +53,7 @@ jobs:
 
           if (-not $changes) { throw 'No registry changes captured. Check the trace.' }
           $changes | Export-Csv registry-changes.csv -NoTypeInformation
-          $changes | Format-Table Operation, Path, Detail -Wrap
+          $changes | Where-Object Path -like '*\Uninstall\*' | Format-List Path, Detail
 
       - name: Upload results
         uses: actions/upload-artifact@v4
