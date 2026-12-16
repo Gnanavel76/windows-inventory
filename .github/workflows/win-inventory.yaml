@@ -1,4 +1,3 @@
-```yaml
 name: Cursor 3.32.23 Registry Check
 
 on:
@@ -68,4 +67,3 @@ jobs:
               UninstallString = $app.UninstallString
             } | Format-List
           }
-```
