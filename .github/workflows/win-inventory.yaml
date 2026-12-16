@@ -15,7 +15,7 @@ jobs:
           winget download `
             --id Anysphere.Cursor `
             --exact `
-            --version 3.32.23 `
+            --version 3.31.15 `
             --architecture x64 `
             --scope machine `
             --download-directory "$PWD\downloads" `
