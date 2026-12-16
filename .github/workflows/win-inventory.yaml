@@ -9,23 +9,39 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Download Cursor 3.32.23
+      - name: Download Cursor using WinGet
         shell: pwsh
         run: |
-          $url = "https://api2.cursor.sh/updates/download/golden/win32-x64/cursor/3.32.23"
+          winget download `
+            --id Anysphere.Cursor `
+            --exact `
+            --version 3.32.23 `
+            --architecture x64 `
+            --scope machine `
+            --download-directory "$PWD\downloads" `
+            --accept-package-agreements `
+            --accept-source-agreements `
+            --disable-interactivity
 
-          Invoke-WebRequest `
-            -Uri $url `
-            -OutFile "$PWD\setup.exe"
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinGet download failed: $LASTEXITCODE"
+          }
 
           Write-Host "Download completed."
 
       - name: Install Cursor
         shell: pwsh
         run: |
-          Write-Host "Installing Cursor 3.32.23..."
+          $installer = Get-ChildItem ".\downloads" -Filter "*.exe" -Recurse |
+            Select-Object -First 1
 
-          $p = Start-Process ".\setup.exe" `
+          if (-not $installer) {
+            throw "Installer EXE not found."
+          }
+
+          Write-Host "Installer: $($installer.FullName)"
+
+          $p = Start-Process $installer.FullName `
             -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=!runcode" `
             -PassThru -Wait
 
@@ -58,8 +74,6 @@ jobs:
           }
 
           foreach ($app in $apps) {
-            Write-Host "`n========== APPLICATION DETAILS =========="
-
             [PSCustomObject]@{
               DisplayName     = $app.DisplayName
               DisplayVersion  = $app.DisplayVersion
