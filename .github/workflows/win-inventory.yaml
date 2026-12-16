@@ -1,116 +1,71 @@
-name: Grok Build Registry Trace
+```yaml
+name: Cursor 3.32.23 Registry Check
 
 on:
   workflow_dispatch:
-    inputs:
-      installer_url:
-        description: Direct URL of the 3.32.24 system installer
-        required: true
 
 jobs:
-  registry-trace:
+  registry-check:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+
     steps:
-      - name: Download installer
-        shell: pwsh
-        env:
-          INSTALLER_URL: ${{ inputs.installer_url }}
-        run: Invoke-WebRequest $env:INSTALLER_URL -OutFile setup.exe
-
-      - name: Install, trace and verify as SYSTEM
+      - name: Download Cursor 3.32.23
         shell: pwsh
         run: |
-          @'
-          param($Dir)
-          $ErrorActionPreference = 'Stop'
-          $ProgressPreference = 'SilentlyContinue'
-          Write-Host "Running as: $(whoami)"
+          $url = "https://api2.cursor.sh/updates/download/golden/win32-x64/cursor/3.32.23"
 
-          $pm = "$Dir\pm\Procmon64.exe"
-          Start-Process $pm "/accepteula /quiet /minimized /backingfile $Dir\trace.pml"
-          Start-Process $pm "/accepteula /waitforidle" -Wait
+          Invoke-WebRequest `
+            -Uri $url `
+            -OutFile "$PWD\setup.exe"
 
-          Write-Host "Installing..."
-          $p = Start-Process "$Dir\setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=!runcode' -PassThru
-          $null = $p.Handle
-          $p.WaitForExit()
+          Write-Host "Download completed."
 
-          Write-Host "Exporting trace..."
-          Start-Process $pm "/accepteula /terminate" -Wait
-          Start-Process $pm "/accepteula /openlog $Dir\trace.pml /saveas $Dir\all.csv" -Wait
-
-          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
-
-          Write-Host "Filtering..."
-          $ids = @{ "$($p.Id)" = $true }
-          $ops = 'RegCreateKey','RegSetValue','RegDeleteKey','RegDeleteValue','RegSetInfoKey'
-          $changes = Import-Csv "$Dir\all.csv" | ForEach-Object {
-            $mine = $ids["$($_.PID)"]
-            if ($mine -and $_.Operation -eq 'Process Create' -and $_.Detail -match '^PID: (\d+)') {
-              $ids[$Matches[1]] = $true
-            }
-            if ($mine -and $_.Operation -in $ops -and $_.Result -eq 'SUCCESS' -and
-                ($_.Operation -ne 'RegCreateKey' -or $_.Detail -match 'REG_CREATED_NEW_KEY')) {
-              $_
-            }
-          }
-          if (-not $changes) { throw 'No registry changes captured. Check the trace.' }
-          $changes | Export-Csv "$Dir\registry-changes.csv" -NoTypeInformation
-          $changes | Where-Object Path -like '*\Uninstall\*' | Format-List Path, Detail | Out-String -Width 200 | Write-Host
-
-          $paths = "$env:ProgramFiles\cursor\Cursor.exe", "$env:LOCALAPPDATA\Programs\cursor\Cursor.exe"
-          $found = $paths | Where-Object { Test-Path $_ }
-          if (-not $found) { throw "Cursor.exe not found in: $($paths -join ', ')" }
-
-          foreach ($exe in $found) {
-            Write-Host "File: $exe"
-            (Get-Item $exe).VersionInfo |
-              Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion |
-              Out-String | Write-Host
-            Get-AuthenticodeSignature $exe |
-              Format-List Status, StatusMessage, SignerCertificate |
-              Out-String -Width 200 | Write-Host
-          }
-          '@ | Set-Content trace.ps1
-
-          Invoke-WebRequest https://download.sysinternals.com/files/ProcessMonitor.zip -OutFile pm.zip
-          Expand-Archive pm.zip pm
-          Invoke-WebRequest https://download.sysinternals.com/files/PSTools.zip -OutFile pstools.zip
-          Expand-Archive pstools.zip pstools
-
-          .\pstools\PsExec64.exe -accepteula -nobanner -s powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PWD\trace.ps1" -Dir "$PWD"
-          if ($LASTEXITCODE -ne 0) { throw "SYSTEM script failed with exit code $LASTEXITCODE" }
-
-      - name: Print app version and signature
-        if: always()
+      - name: Install Cursor
         shell: pwsh
         run: |
-          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                  'Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-          $apps = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -like 'Cursor*' -or $_.DisplayName -like 'Grok Build*' })
+          Write-Host "Installing Cursor 3.32.23..."
 
-          if (-not $apps) { throw 'No Cursor or Grok Build entry found. Did the install succeed?' }
+          $p = Start-Process ".\setup.exe" `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=!runcode" `
+            -PassThru -Wait
+
+          if ($p.ExitCode -ne 0) {
+            throw "Installation failed. Exit code: $($p.ExitCode)"
+          }
+
+          Write-Host "Installation completed."
+
+      - name: Print Registry Details
+        shell: pwsh
+        run: |
+          $keys = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          )
+
+          $apps = @(
+            Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+            Where-Object {
+              $_.DisplayName -like '*Cursor*' -or
+              $_.DisplayName -like '*Grok Build*' -or
+              $_.UninstallString -like '*cursor*'
+            }
+          )
+
+          if (-not $apps) {
+            throw "No matching application found in Uninstall registry."
+          }
 
           foreach ($app in $apps) {
-            Write-Host "App: $($app.DisplayName) | Location: $($app.InstallLocation)"
-            $exes = Get-ChildItem -LiteralPath $app.InstallLocation -Filter *.exe |
-              Where-Object Name -notlike 'unins*'
-            foreach ($exe in $exes) {
-              Write-Host "File: $($exe.FullName)"
-              $exe.VersionInfo |
-                Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion |
-                Out-String | Write-Host
-              Get-AuthenticodeSignature -LiteralPath $exe.FullName |
-                Format-List Status, StatusMessage, SignerCertificate |
-                Out-String -Width 200 | Write-Host
-            }
-          }
+            Write-Host "`n========== APPLICATION DETAILS =========="
 
-      - name: Upload results
-        uses: actions/upload-artifact@v4
-        with:
-          name: registry-changes
-          path: registry-changes.csv
+            [PSCustomObject]@{
+              DisplayName     = $app.DisplayName
+              DisplayVersion  = $app.DisplayVersion
+              PSPath          = $app.PSPath
+              UninstallString = $app.UninstallString
+            } | Format-List
+          }
+```
